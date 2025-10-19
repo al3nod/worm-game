@@ -1,0 +1,522 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { RotateCcw } from 'lucide-react';
+
+export default function WormMazeGame() {
+  const canvasRef = useRef(null);
+  const [gameStarted, setGameStarted] = useState(false);
+  const [gameWon, setGameWon] = useState(false);
+  const [gamePaused, setGamePaused] = useState(false);
+  const [gameLost, setGameLost] = useState(false);
+  const [firstInput, setFirstInput] = useState(false);
+  const [time, setTime] = useState(0);
+  const [score, setScore] = useState(0);
+  const [level, setLevel] = useState(1);
+  const [gameCompleted, setGameCompleted] = useState(false);
+  const MAX_LEVELS = 10;
+  const [wormBody, setWormBody] = useState([{ x: 2, y: 2 }]);
+  const [foodPoints, setFoodPoints] = useState([]);
+  const [spawnPos, setSpawnPos] = useState({ x: 2, y: 2 });
+  const [direction, setDirection] = useState({ x: 1, y: 0 });
+  const [nextDirection, setNextDirection] = useState({ x: 1, y: 0 });
+  const [moves, setMoves] = useState(0);
+  const [maze, setMaze] = useState([]);
+
+  const GRID_WIDTH = 20;
+  const GRID_HEIGHT = 20;
+  const CELL_SIZE = 30;
+
+  // المتاهة الأساسية
+  const baseMaze = [
+    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    [1,0,0,0,1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,1],
+    [1,0,1,0,1,0,1,1,1,1,0,1,1,0,1,0,1,1,0,1],
+    [1,0,1,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,1],
+    [1,0,1,1,1,1,1,1,0,1,1,1,1,1,1,1,0,1,0,1],
+    [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,1],
+    [1,1,1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1],
+    [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+    [1,0,1,1,1,1,1,0,1,1,1,1,1,1,1,0,1,1,1,1],
+    [1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,1],
+    [1,1,1,1,1,1,1,0,1,0,1,1,1,1,1,1,1,1,0,1],
+    [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+    [1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1],
+    [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+    [1,1,1,0,1,1,1,1,1,1,1,1,1,0,1,1,1,1,1,1],
+    [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+    [1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1],
+    [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+    [1,1,1,1,1,0,1,1,1,1,1,1,1,1,1,0,1,1,1,1],
+    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+  ];
+
+  // توليد متاهة عشوائية بدون أماكن مسكرة
+  const generateMaze = () => {
+    return baseMaze.map(row => [...row]);
+  };
+
+  // إنشاء نقطة عشوائية واحدة
+  const generateSingleFood = (currentMaze) => {
+    let pos;
+    do {
+      pos = { x: Math.floor(Math.random() * 18) + 1, y: Math.floor(Math.random() * 18) + 1 };
+    } while (currentMaze[pos.y][pos.x] === 1);
+    return pos;
+  };
+
+  // إنشاء نقاط عشوائية
+  const generateFoodPoints = (currentMaze) => {
+    const points = [];
+    for (let i = 0; i < 8; i++) {
+      points.push(generateSingleFood(currentMaze));
+    }
+    return points;
+  };
+
+  // تحديد لون الدودة حسب النقاط
+  const getWormColor = () => {
+    if (score >= 100) return '#00ff00';
+    if (score >= 50) return '#0088ff';
+    if (score >= 20) return '#ff3333';
+    return '#69ff7d';
+  };
+
+  // معالجة المفاتيح
+  useEffect(() => {
+    const handleKeyPress = (e) => {
+      if (e.key === 'Escape') {
+        if (gameStarted && !gameWon && !gameLost) {
+          setGamePaused(!gamePaused);
+        }
+        e.preventDefault();
+        return;
+      }
+
+      if (!gameStarted || gameWon || gamePaused || gameLost) return;
+      
+      if (!firstInput) {
+        setFirstInput(true);
+      }
+
+      switch(e.key) {
+        case 'ArrowUp':
+        case 'w':
+        case 'W':
+          setNextDirection({ x: 0, y: -1 });
+          e.preventDefault();
+          break;
+        case 'ArrowDown':
+        case 's':
+        case 'S':
+          setNextDirection({ x: 0, y: 1 });
+          e.preventDefault();
+          break;
+        case 'ArrowLeft':
+        case 'a':
+        case 'A':
+          setNextDirection({ x: -1, y: 0 });
+          e.preventDefault();
+          break;
+        case 'ArrowRight':
+        case 'd':
+        case 'D':
+          setNextDirection({ x: 1, y: 0 });
+          e.preventDefault();
+          break;
+        default:
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyPress);
+    return () => window.removeEventListener('keydown', handleKeyPress);
+  }, [gameStarted, gameWon, gamePaused, gameLost, firstInput]);
+
+  // حركة الدودة
+  useEffect(() => {
+    if (!gameStarted || gameWon || gamePaused || gameLost || !firstInput || maze.length === 0) return;
+
+    const gameLoop = setInterval(() => {
+      setWormBody(prevBody => {
+        let newDir = nextDirection;
+        
+        // السماح بالالتفات 180 درجة فقط إذا كانت الدودة بطول 1
+        if (newDir.x === -direction.x && newDir.y === -direction.y) {
+          if (prevBody.length === 1) {
+            // إذا كانت الدودة برأس واحد فقط، السماح بالالتفات 180
+            newDir = nextDirection;
+          } else {
+            // وإلا، المحافظة على الاتجاه الحالي
+            newDir = direction;
+          }
+        }
+
+        const head = prevBody[0];
+        let newHead = {
+          x: head.x + newDir.x,
+          y: head.y + newDir.y
+        };
+
+        // التحقق من الاصطدام بالجدران
+        if (newHead.x < 0 || newHead.x >= GRID_WIDTH || newHead.y < 0 || newHead.y >= GRID_HEIGHT || maze[newHead.y][newHead.x] === 1) {
+          setGameLost(true);
+          return prevBody;
+        }
+
+        // التحقق من الاصطدام بجسم الدودة
+        if (prevBody.some(segment => segment.x === newHead.x && segment.y === newHead.y)) {
+          setGameLost(true);
+          return prevBody;
+        }
+
+        setDirection(newDir);
+
+        // التحقق من أكل النقاط
+        const foodIndex = foodPoints.findIndex(food => food.x === newHead.x && food.y === newHead.y);
+        if (foodIndex !== -1) {
+          setScore(s => s + 5);
+          const remainingFood = foodPoints.filter((_, i) => i !== foodIndex);
+          const newFood = [...remainingFood, generateSingleFood(maze)];
+          setFoodPoints(newFood);
+          // إضافة جزء جديد للذيل
+          const newBody = [newHead, ...prevBody];
+          setMoves(m => m + 1);
+          
+          // التحقق من الفوز (ملء المتاهة)
+          let availableCells = 0;
+          for (let y = 0; y < GRID_HEIGHT; y++) {
+            for (let x = 0; x < GRID_WIDTH; x++) {
+              if (maze[y][x] === 0) availableCells++;
+            }
+          }
+          
+          if (newBody.length >= availableCells - 5) {
+            setGameWon(true);
+          }
+          
+          return newBody;
+        }
+
+        const newBody = [newHead, ...prevBody.slice(0, -1)];
+        setMoves(m => m + 1);
+        return newBody;
+      });
+
+      setTime(t => t + 1);
+    }, 300);
+
+    return () => clearInterval(gameLoop);
+  }, [gameStarted, gameWon, gamePaused, gameLost, firstInput, direction, nextDirection, foodPoints, maze]);
+
+  // رسم اللعبة
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || maze.length === 0) return;
+
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#1a1a2e';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // رسم المتاهة
+    for (let y = 0; y < GRID_HEIGHT; y++) {
+      for (let x = 0; x < GRID_WIDTH; x++) {
+        if (maze[y][x] === 1) {
+          ctx.fillStyle = '#4a5568';
+          ctx.fillRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+          ctx.strokeStyle = '#2d3748';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+        }
+      }
+    }
+
+    // رسم النقاط
+    foodPoints.forEach(food => {
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(
+        food.x * CELL_SIZE + CELL_SIZE / 2,
+        food.y * CELL_SIZE + CELL_SIZE / 2,
+        CELL_SIZE / 4,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+    });
+
+    // رسم جسم الدودة
+    ctx.fillStyle = getWormColor();
+    wormBody.forEach(segment => {
+      ctx.fillRect(
+        segment.x * CELL_SIZE + 2,
+        segment.y * CELL_SIZE + 2,
+        CELL_SIZE - 4,
+        CELL_SIZE - 4
+      );
+    });
+    
+    // رسم عين الدودة
+    const head = wormBody[0];
+    ctx.fillStyle = '#000';
+    const eyeX = direction.x !== 0 ? 
+      (direction.x > 0 ? CELL_SIZE - 5 : 5) : 
+      CELL_SIZE / 2;
+    const eyeY = direction.y !== 0 ? 
+      (direction.y > 0 ? CELL_SIZE - 5 : 5) : 
+      CELL_SIZE / 2;
+    
+    ctx.beginPath();
+    ctx.arc(
+      head.x * CELL_SIZE + eyeX,
+      head.y * CELL_SIZE + eyeY,
+      2,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+
+    // رسم "PAUSED"
+    if (gamePaused) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#ffff00';
+      ctx.font = 'bold 40px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText('⏸️ موقوفة', canvas.width / 2, canvas.height / 2);
+    }
+
+    // رسم "اضغط للبدء" عند بداية اللعبة
+    if (gameStarted && !firstInput && !gameWon && !gameLost) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+      ctx.font = 'bold 50px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('اضغط للبدء', canvas.width / 2, canvas.height / 2);
+    }
+  }, [wormBody, foodPoints, gamePaused, direction, score, maze, gameStarted, firstInput, gameWon, gameLost]);
+
+  const nextLevel = () => {
+    if (level >= MAX_LEVELS) {
+      setGameCompleted(true);
+      return;
+    }
+    
+    const newSpawn = { x: Math.floor(Math.random() * 18) + 1, y: Math.floor(Math.random() * 18) + 1 };
+    const newMaze = generateMaze();
+    
+    setLevel(l => l + 1);
+    setGameWon(false);
+    setFirstInput(false);
+    setTime(0);
+    setMoves(0);
+    setMaze(newMaze);
+    setSpawnPos(newSpawn);
+    setWormBody([newSpawn]);
+    setDirection({ x: 1, y: 0 });
+    setNextDirection({ x: 1, y: 0 });
+    setFoodPoints(generateFoodPoints(newMaze));
+  };
+
+  const continueGame = () => {
+    setGamePaused(false);
+  };
+
+  const restartGame = () => {
+    const newSpawn = { x: Math.floor(Math.random() * 18) + 1, y: Math.floor(Math.random() * 18) + 1 };
+    const newMaze = generateMaze();
+    
+    setGameStarted(true);
+    setGameWon(false);
+    setGamePaused(false);
+    setGameLost(false);
+    setFirstInput(false);
+    setTime(0);
+    setMoves(0);
+    setScore(0);
+    setLevel(1);
+    setMaze(newMaze);
+    setSpawnPos(newSpawn);
+    setWormBody([newSpawn]);
+    setDirection({ x: 1, y: 0 });
+    setNextDirection({ x: 1, y: 0 });
+    setFoodPoints(generateFoodPoints(newMaze));
+  };
+
+  const quitGame = () => {
+    setGameStarted(false);
+    setGameWon(false);
+    setGamePaused(false);
+    setGameLost(false);
+    setGameCompleted(false);
+    setScore(0);
+    setLevel(1);
+    setTime(0);
+    setMoves(0);
+  };
+
+  const startGame = () => {
+    const newSpawn = { x: Math.floor(Math.random() * 18) + 1, y: Math.floor(Math.random() * 18) + 1 };
+    const newMaze = generateMaze();
+    
+    setGameStarted(true);
+    setGameWon(false);
+    setGamePaused(false);
+    setFirstInput(false);
+    setTime(0);
+    setMoves(0);
+    setLevel(1);
+    setScore(0);
+    setMaze(newMaze);
+    setSpawnPos(newSpawn);
+    setWormBody([newSpawn]);
+    setDirection({ x: 1, y: 0 });
+    setNextDirection({ x: 1, y: 0 });
+    setFoodPoints(generateFoodPoints(newMaze));
+  };
+
+  const formatTime = (seconds) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-purple-900 via-gray-900 to-black flex items-center justify-center p-4">
+      <div className="bg-gray-800 rounded-2xl shadow-2xl p-6 max-w-2xl w-full">
+        <h1 className="text-4xl font-bold text-center mb-2 text-green-400">🐛 لعبة الدودة الجشعة</h1>
+        <p className="text-center text-gray-300 mb-6">اجمع النقاط وخلي الدودة تكبر لتملأ المتاهة!</p>
+        
+        <div className="grid grid-cols-4 gap-3 mb-4 bg-gray-700 p-4 rounded-lg">
+          <div className="text-center">
+            <p className="text-gray-400 text-sm">📍 المرحلة</p>
+            <p className="text-blue-400 font-bold text-lg">{level}</p>
+          </div>
+          <div className="text-center">
+            <p className="text-gray-400 text-sm">⏱️ الوقت</p>
+            <p className="text-white font-bold text-lg">{formatTime(time)}</p>
+          </div>
+          <div className="text-center">
+            <p className="text-gray-400 text-sm">⭐ النقاط</p>
+            <p className="text-yellow-400 font-bold text-lg">{score}</p>
+          </div>
+          <div className="text-center">
+            <p className="text-gray-400 text-sm">📏 الطول</p>
+            <p className="text-orange-400 font-bold text-lg">{wormBody.length}</p>
+          </div>
+        </div>
+
+        <div className="flex justify-center mb-6">
+          <canvas
+            ref={canvasRef}
+            width={GRID_WIDTH * CELL_SIZE}
+            height={GRID_HEIGHT * CELL_SIZE}
+            className="border-4 border-green-400 rounded-lg shadow-lg"
+          />
+        </div>
+
+        {!gameStarted && !gameWon && !gameLost && (
+          <button
+            onClick={startGame}
+            className="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-4 px-6 rounded-lg text-lg transition transform hover:scale-105"
+          >
+            tap to start.....
+          </button>
+        )}
+
+        {gamePaused && (
+          <div className="bg-yellow-900 border-2 border-yellow-400 rounded-lg p-6 text-center">
+            <p className="text-3xl font-bold text-yellow-400 mb-6">⏸️ اللعبة موقوفة</p>
+            <div className="space-y-3">
+              <button
+                onClick={continueGame}
+                className="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-6 rounded-lg transition"
+              >
+                ▶️ استمرار (1)
+              </button>
+              <button
+                onClick={restartGame}
+                className="w-full bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 px-6 rounded-lg transition"
+              >
+                🔄 إعادة اللعبة (2)
+              </button>
+              <button
+                onClick={quitGame}
+                className="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-3 px-6 rounded-lg transition"
+              >
+                ❌ إيقاف اللعبة (3)
+              </button>
+            </div>
+          </div>
+        )}
+
+        {gameWon && (
+          <div className="bg-green-900 border-2 border-green-400 rounded-lg p-6 text-center">
+            <p className="text-3xl font-bold text-green-400 mb-4">🎉 أنهيت المرحلة!</p>
+            <p className="text-white text-lg mb-2">المرحلة: {level}</p>
+            <p className="text-yellow-300 text-lg mb-2">الطول: {wormBody.length}</p>
+            <p className="text-yellow-300 text-lg mb-6">النقاط الكلية: {score} ⭐</p>
+            <button
+              onClick={nextLevel}
+              className="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-6 rounded-lg transition"
+            >
+              المرحلة القادمة ▶️
+            </button>
+          </div>
+        )}
+
+        {gameLost && (
+          <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center">
+            <div className="bg-red-900 border-4 border-red-500 rounded-lg p-8 text-center max-w-sm">
+              <p className="text-4xl font-bold text-red-400 mb-6">💀 لقد مت!</p>
+              <p className="text-white text-xl mb-4">click any button.....</p>
+              <div className="space-y-3">
+                <button
+                  onClick={restartGame}
+                  className="w-full bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 px-6 rounded-lg transition"
+                >
+                  العب مرة أخرى
+                </button>
+                <button
+                  onClick={quitGame}
+                  className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-6 rounded-lg transition"
+                >
+                  العودة للقائمة
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {gameCompleted && (
+          <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center">
+            <div className="bg-gradient-to-br from-purple-600 to-blue-600 border-4 border-yellow-400 rounded-lg p-8 text-center max-w-sm">
+              <p className="text-5xl font-bold text-yellow-300 mb-6">🎊 مبروك! 🎊</p>
+              <p className="text-4xl font-bold text-white mb-4">أنهيت اللعبة!</p>
+              <p className="text-2xl text-yellow-300 mb-2">النقاط النهائية:</p>
+              <p className="text-4xl font-bold text-yellow-400 mb-6">{score} ⭐</p>
+              <button
+                onClick={quitGame}
+                className="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-6 rounded-lg transition text-lg"
+              >
+                العودة للقائمة
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="mt-6 bg-gray-700 rounded-lg p-4 space-y-2">
+          <p className="text-gray-300 text-sm mb-2">
+            <strong className="text-green-400">🕹️ المفاتيح:</strong> الأسهام ↑ ↓ ← → أو W A S D للتحرك
+          </p>
+          <p className="text-gray-300 text-sm">
+            <strong className="text-yellow-400">⏸️ ESC:</strong> إيقاف مؤقت
+          </p>
+          <p className="text-gray-300 text-sm">
+            <strong className="text-yellow-400">🍯 المهمة:</strong> اجمع كل النقاط! كلما طالت الدودة أكثر، كلما قلّ المكان المتاح - حاول تملأ المتاهة!
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
